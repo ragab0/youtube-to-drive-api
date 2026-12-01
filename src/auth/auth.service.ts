@@ -1,12 +1,9 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { OAuth2Client } from 'google-auth-library';
 import { Repository } from 'typeorm';
-import { User } from '../users/user.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { CryptoService } from '../crypto.js';
 
 @Injectable()

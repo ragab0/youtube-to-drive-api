@@ -1,15 +1,27 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import { JobBaseStatusDto } from '../../jobs/dto/jobs.dto.js';
+import { VideoResponseDto } from './youtube.dto.js';
+
+class VideoRefDto extends PickType(VideoResponseDto, [
+  'id',
+  'url',
+  'title',
+  'index',
+] as const) {}
 
 export class DownloadRequestDto {
   @ApiProperty({
-    type: [String],
-    description: 'List of YouTube URLs to process.',
+    type: [VideoRefDto],
+    description: 'List of YouTube videos to process.',
     example: [
-      'https://www.youtube.com/playlist?list=PLDoPjvoNmBAz0dbUTpK6KMc1YPfyYSFuO',
+      {
+        id: 'dQw4w9WgXcQ',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        title: 'Rajieen | راجعين (OFFICIAL MUSIC VIDEO)',
+      },
     ],
   })
-  urls: string[];
+  videos: VideoRefDto[];
 
   @ApiProperty({
     description: 'Target folder path in Google Drive (e.g. "/Courses/Elzero1")',
@@ -18,31 +30,57 @@ export class DownloadRequestDto {
   path: string;
 }
 
-class DownloadResultDto {
+export class VideoDownloadResultDto extends VideoResponseDto {
+  @ApiProperty({
+    example: 'success',
+    description: 'success | skipped | error',
+  })
+  status: string;
+
+  @ApiProperty({ example: 'Error message', required: false })
+  message?: string;
+}
+
+export class DownloadProgressDto {
+  @ApiProperty({ example: 50, description: 'Overall job progress percentage' })
+  percent: number;
+
+  @ApiProperty({
+    example: 'dQw4w9WgXcQ',
+    description: 'ID of the video currently being processed',
+  })
+  currentVideoId: string;
+
+  @ApiProperty({
+    example: 75,
+    description: 'Progress percentage of the current video',
+  })
+  videoPercent: number;
+
+  @ApiProperty({
+    type: [VideoDownloadResultDto],
+    description: 'List of videos already processed with their status',
+  })
+  processed: VideoDownloadResultDto[];
+}
+
+export class DownloadResultDto {
   @ApiProperty({ example: 'Courses/Elzero1' })
   folderId: string;
 
+  @ApiProperty({ example: 1 })
+  total: number;
+
   @ApiProperty({
-    type: 'array',
-    items: {
-      type: 'object',
-      properties: {
-        id: { type: 'string', example: 'dQw4w9WgXcQ' },
-        status: { type: 'string', example: 'success' },
-        title: {
-          type: 'string',
-          example: 'Rajieen | راجعين (OFFICIAL MUSIC VIDEO)',
-        },
-      },
-    },
+    type: [VideoDownloadResultDto],
   })
-  results: any[];
+  results: VideoDownloadResultDto[];
 }
 
 export class DownloadJobStatusDto extends JobBaseStatusDto {
-  @ApiProperty({ example: 100 })
-  progress?: number;
+  @ApiProperty({ type: DownloadProgressDto, required: false })
+  declare progress?: DownloadProgressDto;
 
   @ApiProperty({ type: DownloadResultDto, required: false })
-  result?: DownloadResultDto;
+  declare result?: DownloadResultDto;
 }

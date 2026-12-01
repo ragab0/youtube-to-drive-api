@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { google, drive_v3 } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { CryptoService } from '../crypto.js';
-import { User } from '../users/user.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { Readable } from 'stream';
 
 @Injectable()
@@ -102,7 +102,7 @@ export class GoogleDriveService {
         .create({
           requestBody: fileMetadata,
           media: media,
-          fields: 'id, name',
+          fields: 'id, name, mimeType, size',
         })
         .then((res) => resolve(res.data))
         .catch((err) => {
@@ -110,60 +110,5 @@ export class GoogleDriveService {
           reject(err);
         });
     });
-  }
-
-  async getArchiveContent(user: User, folderId: string): Promise<string[]> {
-    const drive = this.getDrive(user);
-    const q = `name = 'downloaded.txt' and '${folderId}' in parents and trashed = false`;
-    const res = await drive.files.list({ q, fields: 'files(id)' });
-
-    if (res.data.files && res.data.files.length > 0) {
-      const fileId = res.data.files[0].id!;
-      const content = await drive.files.get({
-        fileId,
-        alt: 'media',
-      });
-      return (content.data as string)
-        .split('\n')
-        .filter((s) => s.trim().length > 0);
-    }
-    return [];
-  }
-
-  async updateArchive(user: User, folderId: string, videoId: string) {
-    const drive = this.getDrive(user);
-    const q = `name = 'downloaded.txt' and '${folderId}' in parents and trashed = false`;
-    const res = await drive.files.list({ q, fields: 'files(id)' });
-
-    let fileId: string;
-    let existingContent = '';
-
-    if (res.data.files && res.data.files.length > 0) {
-      fileId = res.data.files[0].id!;
-      const contentRes = await drive.files.get({ fileId, alt: 'media' });
-      existingContent = contentRes.data as string;
-
-      const newContent = `${existingContent.trim()}\n${videoId}\n`;
-      await drive.files.update({
-        fileId,
-        media: {
-          mimeType: 'text/plain',
-          body: newContent,
-        },
-      });
-    } else {
-      const fileMetadata = {
-        name: 'downloaded.txt',
-        parents: [folderId],
-      };
-      const media = {
-        mimeType: 'text/plain',
-        body: `${videoId}\n`,
-      };
-      await drive.files.create({
-        requestBody: fileMetadata,
-        media,
-      });
-    }
   }
 }

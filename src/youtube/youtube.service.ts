@@ -9,7 +9,7 @@ import { youtube_v3 } from 'googleapis';
 import { Readable, PassThrough } from 'stream';
 import { spawn } from 'child_process';
 import { YOUTUBE_CLIENT } from './youtube.constants.js';
-import { parseYoutubeUrl, toVideo } from './youtube.helpers.js';
+import { normalizeUrl, parseYoutubeUrl, toVideo } from './youtube.helpers.js';
 
 @Injectable()
 export class YoutubeService {
@@ -18,85 +18,6 @@ export class YoutubeService {
   constructor(
     @Inject(YOUTUBE_CLIENT) private readonly youtube: youtube_v3.Youtube,
   ) {}
-
-  private normalizeUrl(url: string): string {
-    if (!url || typeof url !== 'string') return url;
-    const input = url.trim();
-    if (!input) return url;
-
-    const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-
-    // ── 1. Raw video ID (exactly 11 chars) ──────────────────────
-    if (VIDEO_ID.test(input)) {
-      return `https://www.youtube.com/watch?v=${input}`;
-    }
-
-    // ── 2. Raw playlist ID ──────────────────────────────────────
-    // Covers PL, UU (uploads), LL (likes), FL (favorites), OL, WL (watch later),
-    // TL, UL, PU (public uploads), IV, VL, SE (search).
-    // NOTE: "UC..." is a channel ID, intentionally excluded.
-    // NOTE: "RD..." radio/mix IDs are intentionally excluded — they're infinite.
-    if (
-      /^(PL|UU|LL|FL|OL|WL|TL|UL|PU|IV|VL|SE)[A-Za-z0-9_-]{10,}$/.test(input)
-    ) {
-      return `https://www.youtube.com/playlist?list=${input}`;
-    }
-
-    // ── 3. Parse as URL ─────────────────────────────────────────
-    let parsed: URL;
-    try {
-      parsed = new URL(input.startsWith('http') ? input : `https://${input}`);
-    } catch {
-      return url;
-    }
-
-    const host = parsed.hostname
-      .replace(/^www\./, '')
-      .replace(/^m\./, '')
-      .replace(/^music\./, '')
-      .toLowerCase();
-    const path = parsed.pathname;
-    const params = parsed.searchParams;
-
-    // ── 4. youtu.be/ID ──────────────────────────────────────────
-    if (host === 'youtu.be') {
-      const videoId = path.slice(1).split('/')[0];
-      if (VIDEO_ID.test(videoId)) {
-        // Playlist context (if any) is dropped on purpose — see note below.
-        return `https://www.youtube.com/watch?v=${videoId}`;
-      }
-      return input;
-    }
-
-    // ── 5. youtube.com / youtube-nocookie.com ───────────────────
-    if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') {
-      return input; // unknown host — leave untouched
-    }
-
-    // Path-based video forms: /shorts/ID, /live/ID, /embed/ID, /v/ID, /e/ID
-    const pathMatch = path.match(
-      /^\/(shorts|live|embed|v|e)\/([A-Za-z0-9_-]{11})(?:\/|$)/,
-    );
-    if (pathMatch) {
-      return `https://www.youtube.com/watch?v=${pathMatch[2]}`;
-    }
-
-    const v = params.get('v');
-    const list = params.get('list');
-
-    // Video wins over playlist context (per your canonical form)
-    if (v && VIDEO_ID.test(v)) {
-      return `https://www.youtube.com/watch?v=${v}`;
-    }
-
-    // Playlist (e.g. /playlist?list=PL… or /watch?list=PL… with no v)
-    if (list && /^[A-Za-z0-9_-]+$/.test(list)) {
-      return `https://www.youtube.com/playlist?list=${list}`;
-    }
-
-    // Anything else (channels, home, search, …) — leave as-is
-    return input;
-  }
 
   private async fetchVideos(ids: string[]) {
     // SPLIT BIG lists into batches consisting of 50 items and each batch as a request (youtube V3 LIMIT)
@@ -154,7 +75,7 @@ export class YoutubeService {
         });
         // get playlist videos once (maxed to 50 in first iteration) with only their ID as the payload
         // & returns page of next 50 if any and then continue loop;
-        for (const item of res.data.items ?? []) { 
+        for (const item of res.data.items ?? []) {
           if (item.contentDetails?.videoId)
             ids.push(item.contentDetails.videoId);
         }
@@ -172,7 +93,7 @@ export class YoutubeService {
         videos: ids
           .map((id) => byId.get(id))
           .filter((v): v is youtube_v3.Schema$Video => !!v)
-          .map((v) => toVideo(v)),
+          .map((v, index) => toVideo(v, index)),
       };
     }
 
@@ -180,8 +101,11 @@ export class YoutubeService {
     throw new BadRequestException('URL has no video or playlist ID');
   }
 
-  getDownloadStream(url: string): Readable {
-    const normalizedUrl = this.normalizeUrl(url);
+  getDownloadStream(
+    url: string,
+    onProgress?: (percent: number) => void,
+  ): Readable {
+    const normalizedUrl = normalizeUrl(url);
     const format =
       'bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]';
     const args = [
@@ -199,13 +123,32 @@ export class YoutubeService {
       'youtube:player_client=tv,mweb',
     ];
 
+    if (onProgress) {
+      args.push(
+        '--newline',
+        '--progress',
+        '--progress-template',
+        '%(progress._percent_str)s',
+      );
+    }
+
     const child = spawn('yt-dlp', args);
     const stream = new PassThrough();
     let stderr = '';
 
     child.stdout.pipe(stream);
     child.stderr.on('data', (data) => {
-      stderr += data.toString();
+      const output = data.toString();
+      stderr += output;
+
+      if (onProgress) {
+        // Look for progress like " 50.5%"
+        const match = output.match(/(\d+\.\d+)%/);
+        if (match) {
+          const percent = parseFloat(match[1]);
+          onProgress(percent);
+        }
+      }
     });
 
     // If yt-dlp exits with an error, propagate it to the stream

@@ -13,7 +13,7 @@ export class JobCreateResponseDto {
 
 export class JobBaseStatusDto {
   @ApiProperty({ example: '1' })
-  id: string;
+  jobId: string;
 
   @ApiProperty({
     example: 'completed',
@@ -21,8 +21,11 @@ export class JobBaseStatusDto {
   })
   state: string;
 
-  @ApiProperty({ description: 'The original job input payload' })
-  data: Record<string, any>;
+  @ApiProperty({ required: false, description: 'Job progress (number or object)' })
+  progress?: any;
+
+  @ApiProperty({ required: false, description: 'Job result' })
+  result?: Record<string, any>;
 
   @ApiProperty({ required: false })
   failedReason?: string;

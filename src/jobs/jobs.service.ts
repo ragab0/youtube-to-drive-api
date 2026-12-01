@@ -1,25 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { Queue } from 'bullmq';
 import { EXTRACT_QUEUE, ExtractJobData } from './jobs.constants.js';
 import { DOWNLOAD_QUEUE } from './jobs.constants.js';
+import { DownloadHistory } from '../users/entities/history.entity.js';
 
 @Injectable()
 export class JobsService {
   constructor(
     @InjectQueue(DOWNLOAD_QUEUE) private downloadQueue: Queue,
     @InjectQueue(EXTRACT_QUEUE) private extractQueue: Queue,
+    @InjectRepository(DownloadHistory)
+    private readonly historyRepo: Repository<DownloadHistory>,
   ) {}
+
+  async getHistory(userId: string) {
+    return this.historyRepo.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+    });
+  }
 
   // 01] Add Job Methods
 
   async addDownloadJob(
-    urls: string[],
+    videos: any[],
     path: string,
     userId: string,
   ): Promise<string> {
     const job = await this.downloadQueue.add('download', {
-      urls,
+      videos,
       path,
       userId,
     });
@@ -47,7 +59,7 @@ export class JobsService {
     const progress = job.progress;
 
     return {
-      id: job.id,
+      jobId: job.id,
       state,
       progress,
       data: job.data,
@@ -66,7 +78,7 @@ export class JobsService {
     const progress = job.progress;
 
     return {
-      id: job.id,
+      jobId: job.id,
       state,
       progress,
       data: job.data,

@@ -6,7 +6,7 @@ import {
   createParamDecorator,
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { User } from '../users/user.entity.js';
+import { User } from '../users/entities/user.entity.js';
 
 @Injectable()
 export class AuthGuard implements CanActivate {

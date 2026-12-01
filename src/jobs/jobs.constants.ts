@@ -2,7 +2,14 @@ export const DOWNLOAD_QUEUE = 'download-queue';
 export const EXTRACT_QUEUE = 'extract-queue';
 
 export interface DownloadJobData {
-  urls: string[];
+  videos: {
+    id: string;
+    title: string;
+    url: string;
+    thumbnail?: string;
+    duration?: number;
+    index?: number;
+  }[];
   path: string;
   userId: string;
 }

@@ -10,21 +10,36 @@ import {
   HttpCode,
   ForbiddenException,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiTags,
+  ApiResponse,
+  ApiExtraModels,
+} from '@nestjs/swagger';
 import { AuthGuard, CurrentUser } from '../auth/auth.guard.js';
-import { User } from '../users/user.entity.js';
+import { User } from '../users/entities/user.entity.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { JobCreateResponseDto } from '../jobs/dto/jobs.dto.js';
 import {
   ExtractJobStatusDto,
+  ExtractPlaylistResultDto,
   ExtractRequestDto,
+  ExtractVideoResultDto,
 } from './dto/youtube-extract.dto.js';
 import {
   DownloadJobStatusDto,
   DownloadRequestDto,
+  DownloadResultDto,
+  VideoDownloadResultDto,
 } from './dto/youtube-download.dto.js';
 
 @ApiTags('youtube')
+@ApiExtraModels(
+  ExtractVideoResultDto,
+  ExtractPlaylistResultDto,
+  DownloadResultDto,
+  VideoDownloadResultDto,
+)
 @UseGuards(AuthGuard)
 @Controller('youtube')
 export class YoutubeController {
@@ -68,13 +83,13 @@ export class YoutubeController {
   @HttpCode(202)
   @Post('download')
   async download(@CurrentUser() user: User, @Body() body: DownloadRequestDto) {
-    const { urls, path } = body;
-    if (!urls || !Array.isArray(urls) || urls.length === 0) {
-      throw new BadRequestException('At least one URL is required');
+    const { videos, path } = body;
+    if (!videos || !Array.isArray(videos) || videos.length === 0) {
+      throw new BadRequestException('At least one video is required');
     }
     if (!path) throw new BadRequestException('Path is required');
 
-    const jobId = await this.jobsService.addDownloadJob(urls, path, user.id);
+    const jobId = await this.jobsService.addDownloadJob(videos, path, user.id);
 
     return {
       message: 'Download job queued successfully',
@@ -83,7 +98,20 @@ export class YoutubeController {
     };
   }
 
-  // 02] Get Status [extract, download];
+  @ApiOperation({
+    summary: 'Get user download history',
+    description: 'Returns all previously downloaded videos.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'History retrieved successfully',
+  })
+  @Get('history')
+  async getHistory(@CurrentUser() user: User) {
+    return this.jobsService.getHistory(user.id);
+  }
+
+  // 02] Get Job Status Methods[extract, download];
 
   @ApiOperation({ summary: 'Check the status and result of an extraction job' })
   @ApiResponse({ status: 200, type: ExtractJobStatusDto })
@@ -104,7 +132,8 @@ export class YoutubeController {
       );
     }
 
-    return status;
+    const { data, ...rest } = status;
+    return rest;
   }
 
   @ApiOperation({ summary: 'Check the status and progress of a download job' })
@@ -126,6 +155,7 @@ export class YoutubeController {
       );
     }
 
-    return status;
+    const { data, ...rest } = status;
+    return rest;
   }
 }

@@ -10,7 +10,6 @@ import { UsersModule } from './users/users.module.js';
 import { ConfigModule as AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { YoutubeModule } from './youtube/youtube.module.js';
-import { User } from './users/user.entity.js';
 import { HealthModule } from './health/health.module.js';
 import { BullModule } from '@nestjs/bullmq';
 import { JobsModule } from './jobs/jobs.module.js';
@@ -32,7 +31,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
     ConditionalModule.registerWhen(
       HealthModule,
-      (env) => env.NODE_ENV === 'production',
+      (env) => true || env.NODE_ENV === 'production',
     ),
     // ObserveModule.forRootAsync({
     //   inject: [ConfigService],
@@ -65,7 +64,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         return {
           type: 'postgres',
           url: config.getOrThrow<string>('DATABASE_URL'),
-          entities: [User],
+          autoLoadEntities: true,
           synchronize: config.get<string>('NODE_ENV') === 'development',
           ssl: isNeon ? { rejectUnauthorized: false } : false,
         };

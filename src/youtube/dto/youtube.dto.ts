@@ -11,12 +11,16 @@ export class VideoResponseDto {
 
   @ApiProperty({
     example: 'https://i.ytimg.com/vi/ug0L5S2Qzwg/maxresdefault.jpg',
+    required: false,
   })
-  thumbnail: string;
+  thumbnail?: string;
 
-  @ApiProperty({ example: 999 })
-  duration: number;
+  @ApiProperty({ example: 999, required: false })
+  duration?: number;
 
   @ApiProperty({ example: 'https://www.youtube.com/watch?v=ug0L5S2Qzwg' })
   url: string;
+
+  @ApiProperty({ example: 1, required: false })
+  index?: number;
 }

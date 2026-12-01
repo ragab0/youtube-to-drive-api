@@ -18,6 +18,11 @@ export class HealthController {
   @Get()
   @HealthCheck()
   check() {
+    // return successfull response if local development
+    if (process.env.NODE_ENV !== 'production') {
+      return { status: 'ok' };
+    }
+
     return this.health.check([
       // fails if the disk is more than 90% full
       () =>

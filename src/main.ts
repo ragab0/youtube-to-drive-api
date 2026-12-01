@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule } from './app.module.js';
 import { Logger } from 'nestjs-pino';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -8,7 +8,6 @@ import cookieSession from 'cookie-session';
 async function bootstrap() {
   // 0. init an app instance
   const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
     bufferLogs: true,
     snapshot: true,
   });
@@ -22,11 +21,17 @@ async function bootstrap() {
   // 1.2 CORS
   logger.log(
     '##############################',
-    configService.getOrThrow<string>('FRONTEND_URL'),
+    configService
+      .getOrThrow<string>('FRONTEND_URL')
+      .split(',')
+      .map((url) => url.trim()),
   );
 
   app.enableCors({
-    origin: configService.getOrThrow<string>('FRONTEND_URL'),
+    origin: configService
+      .getOrThrow<string>('FRONTEND_URL')
+      .split(',')
+      .map((url) => url.trim()),
     credentials: true,
   });
 
