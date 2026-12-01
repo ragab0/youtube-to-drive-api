@@ -12,7 +12,19 @@ const configSchema = z.object({
   DB_PROVIDER: z.enum(['neon', 'local']).default('neon'),
   OBSERVE_APP_KEY: z.string().optional(),
   OBSERVE_APP_SECRET: z.string().optional(),
-  FRONTEND_URL: z.url().default('http://localhost:3000'),
+  FRONTEND_URL: z.preprocess(
+    (value) =>
+      typeof value === 'string'
+        ? value
+            .split(',')
+            .map((url) => url.trim())
+            .filter(Boolean)
+        : value,
+    z
+      .array(z.url())
+      .min(1)
+      .default(['http://localhost:3000']),
+  ),
   PORT: z.coerce.number().int().positive().default(8080),
   NODE_ENV: z
     .enum(['development', 'production', 'test'])

@@ -21,17 +21,11 @@ async function bootstrap() {
   // 1.2 CORS
   logger.log(
     '##############################',
-    configService
-      .getOrThrow<string>('FRONTEND_URL')
-      .split(',')
-      .map((url) => url.trim()),
+    configService.getOrThrow<string[]>('FRONTEND_URL'),
   );
 
   app.enableCors({
-    origin: configService
-      .getOrThrow<string>('FRONTEND_URL')
-      .split(',')
-      .map((url) => url.trim()),
+    origin: configService.getOrThrow<string[]>('FRONTEND_URL'),
     credentials: true,
   });
 

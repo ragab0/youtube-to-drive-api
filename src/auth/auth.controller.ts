@@ -52,7 +52,7 @@ export class AuthController {
     delete (req as any).session.oauth_state;
     (req as any).session.userId = user.id;
 
-    const frontendUrl = this.config.get<string>('FRONTEND_URL') ?? '/';
+    const frontendUrl = this.config.get<string[]>('FRONTEND_URL')?.[0] ?? '/';
     res.redirect(frontendUrl);
   }
 
