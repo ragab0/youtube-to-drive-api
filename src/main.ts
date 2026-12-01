@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { Logger } from 'nestjs-pino';
 import { ConfigService } from '@nestjs/config';
@@ -7,10 +8,15 @@ import cookieSession from 'cookie-session';
 
 async function bootstrap() {
   // 0. init an app instance
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     snapshot: true,
   });
+
+  // 0.5 trust the reverse proxy so req.protocol honors X-Forwarded-Proto.
+  // Without this, Express sees plain HTTP behind the TLS proxy and refuses
+  // to set the `Secure` session cookie in production.
+  app.set('trust proxy', 1);
 
   // 1. setup configuraiton && loggers && our main prefix
   const configService = app.get(ConfigService);
