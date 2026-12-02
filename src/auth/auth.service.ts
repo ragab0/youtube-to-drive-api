@@ -1,13 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { OAuth2Client } from 'google-auth-library';
 import { Repository } from 'typeorm';
+import { createHash } from 'node:crypto';
 import { User } from '../users/entities/user.entity.js';
 import { CryptoService } from '../crypto.js';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly client: OAuth2Client;
 
   constructor(
@@ -37,7 +39,23 @@ export class AuthService {
   }
 
   async authenticate(code: string) {
-    const { tokens } = await this.client.getToken(code);
+    const redirectUri = this.config.get<string>('OAUTH_REDIRECT_URI');
+    const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
+    const codeFp = createHash('sha256').update(code).digest('hex').slice(0, 12);
+    this.logger.log(
+      `[oauth:token] exchanging codeFp=${codeFp} codeLen=${code.length} redirect_uri=${redirectUri} clientId=${clientId}`,
+    );
+
+    const { tokens } = await this.client.getToken(code).catch((err: Error) => {
+      this.logger.error(
+        `[oauth:token] exchange FAILED codeFp=${codeFp} redirect_uri=${redirectUri} reason=${err.message}`,
+        err.stack,
+      );
+      throw err;
+    });
+    this.logger.log(
+      `[oauth:token] exchange OK codeFp=${codeFp} hasIdToken=${!!tokens.id_token} scope=${tokens.scope ?? 'none'}`,
+    );
 
     if (!tokens.id_token) {
       throw new BadRequestException('Google did not return an identity');
