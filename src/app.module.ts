@@ -65,7 +65,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
           type: 'postgres',
           url: config.getOrThrow<string>('DATABASE_URL'),
           autoLoadEntities: true,
-          synchronize: config.get<string>('NODE_ENV') === 'development',
+          synchronize: true || config.get<string>('NODE_ENV') === 'development',
           ssl: isNeon ? { rejectUnauthorized: false } : false,
         };
       },

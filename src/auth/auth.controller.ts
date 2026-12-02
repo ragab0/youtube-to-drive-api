@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { AuthService } from './auth.service.js';
 import { ConfigService } from '@nestjs/config';
 
@@ -29,9 +29,6 @@ export class AuthController {
   login(@Req() req: Request, @Res() res: Response) {
     const state = randomBytes(16).toString('hex');
     (req as any).session.oauth_state = state;
-    this.logger.log(
-      `[oauth:login] state=${state} redirect_uri=${this.config.get<string>('OAUTH_REDIRECT_URI')} incomingCookie=${!!req.headers.cookie}`,
-    );
     res.redirect(this.authService.getGoogleAuthUrl(state));
   }
 
@@ -46,12 +43,6 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const savedState = (req as any).session?.oauth_state;
-    const codeFp = code
-      ? createHash('sha256').update(code).digest('hex').slice(0, 12)
-      : 'none';
-    this.logger.log(
-      `[oauth:callback] state=${state} savedState=${savedState ?? 'none'} match=${state === savedState} codeFp=${codeFp} codeLen=${code?.length ?? 0} incomingCookie=${!!req.headers.cookie}`,
-    );
     if (!state || state !== savedState) {
       throw new BadRequestException('Invalid OAuth state');
     }
@@ -62,9 +53,6 @@ export class AuthController {
     (req as any).session.userId = user.id;
 
     const frontendUrl = this.config.get<string[]>('FRONTEND_URL')?.[0] ?? '/';
-    this.logger.log(
-      `[oauth:callback] authenticated userId=${user.id} email=${user.email} redirectingTo=${frontendUrl}`,
-    );
     res.redirect(frontendUrl);
   }
 
