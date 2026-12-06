@@ -29,6 +29,9 @@ export class AuthController {
   login(@Req() req: Request, @Res() res: Response) {
     const state = randomBytes(16).toString('hex');
     (req as any).session.oauth_state = state;
+    this.logger.log(
+      `[oauth:login] host=${req.headers.host} proto=${req.protocol} xfp=${req.headers['x-forwarded-proto']} cookieIn=${!!req.headers.cookie} redirect_uri=${this.config.get<string>('OAUTH_REDIRECT_URI')}`,
+    );
     res.redirect(this.authService.getGoogleAuthUrl(state));
   }
 
@@ -43,6 +46,9 @@ export class AuthController {
     @Res() res: Response,
   ) {
     const savedState = (req as any).session?.oauth_state;
+    this.logger.log(
+      `[oauth:callback] host=${req.headers.host} proto=${req.protocol} xfp=${req.headers['x-forwarded-proto']} cookieIn=${!!req.headers.cookie} state=${state} saved=${savedState ?? 'none'} match=${state === savedState}`,
+    );
     if (!state || state !== savedState) {
       throw new BadRequestException('Invalid OAuth state');
     }
