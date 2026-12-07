@@ -19,16 +19,28 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     AppConfigModule,
+
     BullModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get<string>('REDIS_HOST'),
-          port: config.get<number>('REDIS_PORT'),
-          password: config.get<string>('REDIS_PASSWORD'),
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const redisUrl = new URL(config.getOrThrow<string>('REDIS_URL'));
+
+        return {
+          connection: {
+            host: redisUrl.hostname,
+            port: Number(redisUrl.port) || 6379,
+            username: redisUrl.username
+              ? decodeURIComponent(redisUrl.username)
+              : undefined,
+            password: redisUrl.password
+              ? decodeURIComponent(redisUrl.password)
+              : undefined,
+            ...(redisUrl.protocol === 'rediss:' ? { tls: {} } : {}),
+          },
+        };
+      },
     }),
+
     ConditionalModule.registerWhen(
       HealthModule,
       (env) => true || env.NODE_ENV === 'production',
