@@ -24,14 +24,42 @@ export class AuthController {
     private readonly config: ConfigService,
   ) {}
 
+  /** The list of permitted frontend origins, normalized to their origin form */
+  private allowedFrontendOrigins(): string[] {
+    return (this.config.get<string[]>('FRONTEND_URL') ?? []).map((url) => {
+      try {
+        return new URL(url).origin;
+      } catch {
+        return url.replace(/\/+$/, '');
+      }
+    });
+  }
+
+  /** Resolve which allowed frontend origin the user is signing in from */
+  private resolveFrontendOrigin(req: Request): string {
+    const allowed = this.allowedFrontendOrigins();
+    const source = req.headers.referer ?? req.headers.origin;
+
+    if (source) {
+      try {
+        const origin = new URL(source).origin;
+        if (allowed.includes(origin)) return origin;
+      } catch {
+        // ignore malformed header values
+      }
+    }
+
+    return allowed[0] ?? '/';
+  }
+
   @ApiOperation({ summary: 'Initiate Google OAuth login flow' })
   @Get('google')
   login(@Req() req: Request, @Res() res: Response) {
     const state = randomBytes(16).toString('hex');
     (req as any).session.oauth_state = state;
-    this.logger.log(
-      `[oauth:login] host=${req.headers.host} proto=${req.protocol} xfp=${req.headers['x-forwarded-proto']} cookieIn=${!!req.headers.cookie} redirect_uri=${this.config.get<string>('OAUTH_REDIRECT_URI')}`,
-    );
+    // Remember which allowed frontend started this flow so we can send the user back to it
+    const origin = this.resolveFrontendOrigin(req);
+    (req as any).session.oauth_origin = origin;
     res.redirect(this.authService.getGoogleAuthUrl(state));
   }
 
@@ -58,8 +86,11 @@ export class AuthController {
     delete (req as any).session.oauth_state;
     (req as any).session.userId = user.id;
 
-    const frontendUrl = this.config.get<string[]>('FRONTEND_URL')?.[0] ?? '/';
-    res.redirect(frontendUrl);
+    // Send the user back to the frontend origin they started from, validated
+    // against the allow-list. Falls back to the first FRONTEND_URL.
+    const redirectTo = (req as any).session.oauth_origin;
+    delete (req as any).session.oauth_origin;
+    res.redirect(redirectTo ?? this.allowedFrontendOrigins()[0] ?? '/');
   }
 
   @ApiOperation({ summary: 'Logout the current user' })
