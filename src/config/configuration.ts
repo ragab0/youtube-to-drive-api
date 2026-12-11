@@ -9,9 +9,6 @@ const configSchema = z.object({
     .string()
     .min(44, 'TOKEN_ENCRYPTION_KEY should be a base64 string of 32 bytes'),
   DATABASE_URL: z.url(),
-  DB_PROVIDER: z.enum(['neon', 'local']).default('neon'),
-  OBSERVE_APP_KEY: z.string().optional(),
-  OBSERVE_APP_SECRET: z.string().optional(),
   FRONTEND_URL: z.preprocess(
     (value) =>
       typeof value === 'string'
@@ -20,10 +17,7 @@ const configSchema = z.object({
             .map((url) => url.trim())
             .filter(Boolean)
         : value,
-    z
-      .array(z.url())
-      .min(1)
-      .default(['http://localhost:3000']),
+    z.array(z.url()).min(1).default(['http://localhost:3000']),
   ),
   PORT: z.coerce.number().int().positive().default(8080),
   NODE_ENV: z

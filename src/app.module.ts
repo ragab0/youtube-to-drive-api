@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { ConfigModule as AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { detectDbProvider } from './database/database.utils.js';
 import { YoutubeModule } from './youtube/youtube.module.js';
 import { HealthModule } from './health/health.module.js';
 import { BullModule } from '@nestjs/bullmq';
@@ -25,6 +26,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       useFactory: (config: ConfigService) => {
         const redisUrl = new URL(config.getOrThrow<string>('REDIS_URL'));
 
+        // Upstash endpoints are TLS-only, so force TLS even if the URL was
+        const useTls =
+          redisUrl.protocol === 'rediss:' ||
+          redisUrl.hostname.endsWith('.upstash.io');
+
         return {
           connection: {
             host: redisUrl.hostname,
@@ -35,7 +41,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             password: redisUrl.password
               ? decodeURIComponent(redisUrl.password)
               : undefined,
-            ...(redisUrl.protocol === 'rediss:' ? { tls: {} } : {}),
+            ...(useTls ? { tls: {} } : {}),
           },
         };
       },
@@ -43,7 +49,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
     ConditionalModule.registerWhen(
       HealthModule,
-      (env) => true || env.NODE_ENV === 'production',
+      (env) => true || env.NODE_ENV !== 'production',
     ),
     // ObserveModule.forRootAsync({
     //   inject: [ConfigService],
@@ -72,13 +78,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const isNeon = config.get<string>('DB_PROVIDER') === 'neon';
+        const databaseUrl = config.getOrThrow<string>('DATABASE_URL');
         return {
           type: 'postgres',
-          url: config.getOrThrow<string>('DATABASE_URL'),
+          url: databaseUrl,
           autoLoadEntities: true,
           synchronize: true || config.get<string>('NODE_ENV') === 'development',
-          ssl: isNeon ? { rejectUnauthorized: false } : false,
+          ssl:
+            detectDbProvider(databaseUrl) === 'neon'
+              ? { rejectUnauthorized: false }
+              : false,
         };
       },
     }),

@@ -2,6 +2,7 @@ import { neon } from '@neondatabase/serverless';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
+import { detectDbProvider } from './database.utils.js';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit {
@@ -13,7 +14,7 @@ export class DatabaseService implements OnModuleInit {
     private dataSource: DataSource,
   ) {
     const databaseUrl = this.configService.getOrThrow<string>('DATABASE_URL');
-    const provider = this.configService.get<string>('DB_PROVIDER', 'local');
+    const provider = detectDbProvider(databaseUrl);
 
     this.logger.log(
       `Initializing database connection using provider: ${provider}...`,
