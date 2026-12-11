@@ -136,7 +136,11 @@ export class YoutubeService {
     const stream = new PassThrough();
     let stderr = '';
 
-    child.stdout.pipe(stream);
+    // Pipe without auto-ending: we must inspect yt-dlp's exit code before
+    // deciding whether the stream finished cleanly. Letting `pipe` end the
+    // stream would make a failure with no output (e.g. HTTP 429/403) look like
+    // an empty, successful download to the consumer.
+    child.stdout.pipe(stream, { end: false });
     child.stderr.on('data', (data) => {
       const output = data.toString();
       stderr += output;
@@ -151,12 +155,13 @@ export class YoutubeService {
       }
     });
 
-    // If yt-dlp exits with an error, propagate it to the stream
+    // End the stream only on a clean exit; otherwise signal a hard failure so
+    // the consumer aborts instead of uploading a truncated/empty file.
     child.on('close', (code) => {
       if (code !== 0) {
         const errorMsg = `yt-dlp exited with code ${code}. Stderr: ${stderr.trim()}`;
         this.logger.error(errorMsg);
-        stream.emit('error', new Error(errorMsg));
+        stream.destroy(new Error(errorMsg));
       } else {
         stream.end();
       }
@@ -164,7 +169,7 @@ export class YoutubeService {
 
     child.on('error', (err) => {
       this.logger.error(`yt-dlp download process error: ${err.message}`);
-      stream.emit('error', err);
+      stream.destroy(err);
     });
 
     // Prevent process exit if no one is listening to the error yet
