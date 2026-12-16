@@ -4,6 +4,7 @@ import {
   Inject,
   BadRequestException,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { youtube_v3 } from 'googleapis';
 import { Readable, PassThrough } from 'stream';
@@ -12,12 +13,39 @@ import { YOUTUBE_CLIENT } from './youtube.constants.js';
 import { normalizeUrl, parseYoutubeUrl, toVideo } from './youtube.helpers.js';
 
 @Injectable()
-export class YoutubeService {
+export class YoutubeService implements OnModuleInit {
   private readonly logger = new Logger(YoutubeService.name);
 
   constructor(
     @Inject(YOUTUBE_CLIENT) private readonly youtube: youtube_v3.Youtube,
   ) {}
+
+  // Log the installed yt-dlp version at boot so deployments make it obvious
+  // which extractor build is running (YouTube breaks older versions often).
+  async onModuleInit() {
+    await this.logYtDlpVersion();
+  }
+
+  private logYtDlpVersion(): Promise<void> {
+    return new Promise((resolve) => {
+      const child = spawn('yt-dlp', ['--version']);
+      let out = '';
+
+      child.stdout.on('data', (data) => (out += data.toString()));
+      child.on('error', (err) => {
+        this.logger.warn(`Could not determine yt-dlp version: ${err.message}`);
+        resolve();
+      });
+      child.on('close', (code) => {
+        if (code === 0) {
+          this.logger.log(`yt-dlp version: ${out.trim()}`);
+        } else {
+          this.logger.warn(`yt-dlp --version exited with code ${code}`);
+        }
+        resolve();
+      });
+    });
+  }
 
   private async fetchVideos(ids: string[]) {
     // SPLIT BIG lists into batches consisting of 50 items and each batch as a request (youtube V3 LIMIT)
